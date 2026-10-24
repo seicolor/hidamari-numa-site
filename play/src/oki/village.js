@@ -99,19 +99,19 @@ function house(rng, kind) {
   const wall = jit(WALL[Math.floor(rng() * WALL.length)], 0.1, rng());
   box(list, w, h, d, 0, h / 2, 0, wall);
   box(list, w + 0.1, 0.35, d + 0.1, 0, 0.17, 0, C(0xa8a496));            // 基礎
-  // 正面（+z）の窓・玄関
+  // 正面（-z、海と道のがわ）の窓・玄関
   const nWin = 2 + Math.floor(rng() * 2);
   for (let i = 0; i < nWin; i++) {
     const wx = (-w / 2 + (i + 0.5) * (w / (nWin + 0.7))) + 0.2;
     const ww = 1.3, wh = 1.1;
-    win.push([wx, h * 0.55, d / 2 + 0.03, ww, wh]);
-    box(list, ww + 0.2, 0.08, 0.12, wx, h * 0.55 + wh / 2 + 0.06, d / 2 + 0.07, C(0xcfcabb));   // ひさし
+    win.push([wx, h * 0.55, -d / 2 - 0.03, ww, wh]);
+    box(list, ww + 0.2, 0.08, 0.12, wx, h * 0.55 + wh / 2 + 0.06, -d / 2 - 0.07, C(0xcfcabb));   // ひさし
   }
-  box(list, 1.0, 2.0, 0.08, w / 2 - 1.2, 1.1, d / 2 + 0.03, C(0x6a5a46));                         // 玄関
+  box(list, 1.0, 2.0, 0.08, w / 2 - 1.2, 1.1, -d / 2 - 0.03, C(0x6a5a46));                        // 玄関（海がわ）
   if (kind === 'tile') {
     hipRoof(list, w, d, h, 1.5 + rng() * 0.4, jit(TILE[Math.floor(rng() * TILE.length)], 0.12, rng()), rng);
-    shisa(list, (rng() - 0.5) * 1.6, h + 1.55, 0.1, (rng() - 0.5) * 0.6, rng);
-    if (rng() < 0.6) shisa(list, (rng() - 0.5) * 1.6 + 2.2, h + 1.55, 0.1, 0, rng);
+    shisa(list, (rng() - 0.5) * 1.6, h + 1.55, 0.1, Math.PI + (rng() - 0.5) * 0.5, rng);
+    if (rng() < 0.6) shisa(list, (rng() - 0.5) * 1.6 + 2.2, h + 1.55, 0.1, Math.PI, rng);
   } else {
     // 陸屋根（平らな屋根）: 低い立ち上がり、水のタンク、アンテナ
     box(list, w + 0.2, 0.25, d + 0.2, 0, h + 0.12, 0, jit(wall, 0.08, rng()));
@@ -150,12 +150,13 @@ export function buildVillage(parent) {
       parent.add(mesh);
       for (const [wx, wy, wz, ww, wh] of hs.win) {
         const g = new THREE.PlaneGeometry(ww, wh);
+        g.rotateY(Math.PI);          // 海のがわ（-z）を向ける
         g.translate(wx, wy, wz);
         g.rotateY(yaw);
         g.translate(x, gy - 0.1, z);
         winG.push(g);
       }
-      housePos.push({ x, z, w: hs.w, d: hs.d, yaw, gy });
+      housePos.push({ x, z, w: hs.w, d: hs.d, h: hs.h, kind, yaw, gy });
       x += hs.w + 2.2 + rng() * 3.5;
     }
   }
@@ -164,12 +165,13 @@ export function buildVillage(parent) {
     wm.name = 'house-windows';
     parent.add(wm);
   }
+  parent.userData.housePos = housePos;   // 撮影や確認のために、家の位置をのこしておく
   return { winMat, housePos };
 }
 
 // ---------------------------------------------------------------------------
 // 福木（フクギ）: 防風林の並木。幹はまっすぐ、葉は濃い緑のこんもりした丸い樹冠
-export function buildFukugi(parent, { count = 34 } = {}) {
+export function buildFukugi(parent, { count = 34, avoid = [] } = {}) {
   const rng = mulberry32(8827);
   const trunkG = [], crownG = [];
   const bark = C(0x5a4630), leaf = [C(0x26501e), C(0x2f5e24), C(0x356a28), C(0x1f4619)];
@@ -185,7 +187,9 @@ export function buildFukugi(parent, { count = 34 } = {}) {
     if (Math.abs(thOf(x, z)) < 2.0) continue;
     spots.push([x, z, 1.15]);
   }
+  const blocked = (x, z) => avoid.some((h) => Math.abs(x - h.x) < h.w / 2 + 7.5 && z < h.z + 1 && z > h.z - 17);   // 樹冠は広いので、家の幅より、ずっと広くあける   // 赤瓦の家の海がわは、木でふさがない
   for (const [x, z, k] of spots) {
+    if (blocked(x, z)) continue;
     const gy = baseHeight(x, z);
     const sc = k * (0.85 + rng() * 0.5);
     const h = 5.2 * sc;

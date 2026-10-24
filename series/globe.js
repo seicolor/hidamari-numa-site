@@ -10,6 +10,7 @@ const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 
 export const PLACES = [
   { id: 'numa', name: 'ひだまり沼', short: '秋田県', lat: 39.16, lon: 140.49, tz: 'Asia/Tokyo' },
   { id: 'hama', name: 'ひだまり浜', short: 'オアフ島', lat: 21.392, lon: -157.716, tz: 'Pacific/Honolulu' },
+  { id: 'oki', name: 'ひだまり港', short: '沖縄', lat: 26.66, lon: 127.89, tz: 'Asia/Tokyo' },   // 3つめ（旅の飛行機は、沼と浜のあいだだけ）
 ];
 export function localTime(tz) {
   try { return new Intl.DateTimeFormat('ja-JP', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()); } catch (e) { return ''; }

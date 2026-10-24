@@ -57,7 +57,7 @@ export async function buildWorld({ scene, renderer, atm, Q, step, save }) {
   let village = null, quay = null, light = null, boats = null;
   await step(0.5, L('村をつくっています…', 'Building the village…'), () => {
     village = buildVillage(land);
-    buildFukugi(land, { count: Q.density < 0.5 ? 20 : 34 });
+    buildFukugi(land, { count: Q.density < 0.5 ? 20 : 34, avoid: village.housePos.filter((h) => h.kind === 'tile') });
     buildPoles(land, [[-33, zAtS(-33, 9)], [-14, zAtS(-14, 9)], [6, zAtS(6, 9)], [26, zAtS(26, 9)], [42, zAtS(42, 9)]]);
   });
   await step(0.56, L('草を生やしています…', 'Growing the grass…'), () => {
