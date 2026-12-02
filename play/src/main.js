@@ -11,7 +11,7 @@ import { Player } from './player.js';
 import { Rod, FishingLine, Bobber, makeAimRing } from './rod.js';
 import { SkyEvents } from './skyevents.js';
 import { SEASON } from './season.js';
-import { PLACE } from './place.js';
+import { PLACE, OFFSHORE } from './place.js';
 import { EnvProbe } from './env.js';
 import { FishSim } from './fishsim.js';
 import { Game } from './game.js';
@@ -325,11 +325,27 @@ async function main() {
     onShoot: () => { shootReq = true; },
     onFrameClose: () => closeFraming(),
     onTank: () => toggleTank(),
+    onTrip: () => goTrip(),
     onTankView: () => AQ && AQ.nextView(),
     onTankStand: () => AQ && ui.fade(() => AQ.toggleStand()),
     onTankRelease: (i) => AQ && AQ.release(i),
     onTankAdd: (i) => AQ && AQ.fromCreel(i),
   };
+  // ---- お出かけ: ひだまり浜 ⇄ 沖（チャーター船）。時刻はそのまま持っていく
+  let tripGoing = false;
+  function goTrip() {
+    if (!started || tripGoing || PLACE.id !== 'hama') return;
+    if (!game.isIdle()) { ui.toast(OFFSHORE ? L('ルアーをあげてから、浜へもどろう', 'Reel in before heading back') : L('ウキをあげてから、船に乗ろう', 'Reel in before boarding the boat'), 'info', 2200); return; }
+    tripGoing = true;
+    if (ui.isModalOpen()) ui.closeModal();
+    ui.toast(OFFSHORE ? L('船を浜へもどします…', 'Heading back to the cove…') : L('チャーター船で、沖へ出ます…', 'Heading offshore on the charter boat…'), 'big', 2600);
+    player.enabled = false;
+    save.save();
+    const u = new URL(location.href);
+    if (OFFSHORE) u.searchParams.delete('trip'); else u.searchParams.set('trip', 'offshore');
+    u.searchParams.set('place', 'hama'); u.searchParams.set('hour', atm.hour.toFixed(3)); u.searchParams.set('go', '1');
+    setTimeout(() => ui.fade(() => location.assign(u.toString())), 900);
+  }
   // ---- 水槽（ひだまり浜の鑑賞モード）
   const AQ = W.aquarium || null;
   function toggleTank() {
@@ -373,6 +389,7 @@ async function main() {
     }
     if (e.code === 'Escape') { if (ui.isModalOpen()) ui.closeModal(); else if (AQ && AQ.active) toggleTank(); else ui.openSettings(); }
     else if (e.code === 'KeyV' && AQ && !e.tankDone && (AQ.active || game.isIdle())) toggleTank();
+    else if (e.code === 'KeyN' && game.state !== 'show') goTrip();
     else if (e.code === 'KeyJ') ui.toggleJournal();
     else if (e.code === 'KeyO') ui.toggleDaily();
     else if (e.code === 'KeyM') toggleMute();
@@ -390,7 +407,7 @@ async function main() {
     // 音: ?go=1 で自動で始めたときは、ブラウザが音を止めているので、最初のタップ・キーで鳴りはじめる（待たずに進める）
     audio.init().then(() => { audio.setVolume(audio.volume); audio.uiConfirm(); }).catch((e) => console.warn('audio', e));
     ui.setHint(game.hintFor());
-    setTimeout(() => ui.toast(L('のんびり、いきましょう', 'Take it easy'), 'info', 3200), 800);
+    setTimeout(() => ui.toast(OFFSHORE ? L('オアフ島の沖に出た。ルアーを流して、大物を待とう', 'Out at sea off Oʻahu. Set the lure out and wait for a big one') : L('のんびり、いきましょう', 'Take it easy'), 'info', 3600), 800);
   });
   { const wake = () => { if (started) audio.init().catch(() => {}); }; addEventListener('pointerdown', wake); addEventListener('keydown', wake); }
 
@@ -398,7 +415,7 @@ async function main() {
   {
     const q = new URLSearchParams(location.search), go = q.get('go') === '1', map = q.get('map') === '1';
     if (go || map) {
-      try { const u = new URL(location.href); u.searchParams.delete('go'); u.searchParams.delete('map'); history.replaceState(history.state, '', u.toString()); } catch (e) { /* ignore */ }
+      try { const u = new URL(location.href); u.searchParams.delete('go'); u.searchParams.delete('map'); if (go) u.searchParams.delete('hour'); history.replaceState(history.state, '', u.toString()); } catch (e) { /* ignore */ }
       if (map) openMap();
       else ui.el.start.click();
     }
@@ -435,7 +452,7 @@ async function main() {
       try { localStorage.setItem('hidamari-place', id); } catch (e) { /* ignore */ }
       const u = new URL(location.href);
       u.searchParams.set('place', id); u.searchParams.set('from', PLACE.id);
-      u.searchParams.delete('season'); u.searchParams.delete('hour');
+      u.searchParams.delete('season'); u.searchParams.delete('hour'); u.searchParams.delete('trip');
       location.assign(u.toString());
     },
     // 到着: 景色が開くときは、タイトルの文字を出さない（「はじめる」で、そのまま釣りへ）

@@ -42,6 +42,10 @@ export class Water {
       uWaveK: { value: sea ? 1 : 0 },
       // 海の状態（x: うねりの大きさ, y: 風波の大きさ, z: 入り江に入りこむ波の割合, w: 白波の出やすさ）
       uWaveMix: { value: new THREE.Vector4(1, 1, 1, 0.5) },
+      // 沖の釣り船は、前へ進んでいる。船（と画面）は動かさず、水のほうを流す（波・さざ波の模様を、この分だけずらす）
+      uFlow: { value: new THREE.Vector2(0, 0) },
+      // 航跡（船尾の x, z, 0/1, 泡の強さ）。沖の釣り船のうしろに、白い泡の帯と、ハの字の波
+      uWake: { value: new THREE.Vector4(0, 0, 0, 1) },
       tReflect: { value: this.rt.texture },
       tNormal: { value: this.normalMap },
       tDepth: { value: depthTex },
@@ -125,6 +129,7 @@ export class Water {
     const fade = Math.hypot(x - cp.x, z - cp.z);
     const sm = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
     const ws = u.uWaves.value, NW = ws.length;
+    x += u.uFlow.value.x; z += u.uFlow.value.y;
     let dx = 0, dy = 0, dz = 0, gx = 0, gz = 0, J = 1;
     for (let i = 0; i < NW; i++) {
       const w = ws[i];
@@ -217,6 +222,7 @@ const WAVES = /* glsl */ `
 uniform vec4 uWaves[NW];
 uniform float uWaveK;
 uniform vec4 uWaveMix;
+uniform vec2 uFlow;
 // 水深で波の高さをおさえる（長い波ほど、浅瀬で小さく。満ち潮やうねりの大きい日は、リーフをこえて入り江にも入る）
 float waveAtt(float lambda, float depth){
   float minA = lambda < ${WIND_SEA.toFixed(1)} ? 0.5 : min(0.05 * uWaveMix.z, 0.5);
@@ -225,6 +231,7 @@ float waveAtt(float lambda, float depth){
 // Gerstner 波: 横ずれ(xz)・高さ(y)・法線の傾き(dHdx,dHdz)・とがり(J)
 void gerstner(vec2 p, float t, float depth, float fadeDist, out vec3 disp, out vec2 grad, out float J, out float crest){
   disp = vec3(0.0); grad = vec2(0.0); J = 1.0; crest = 0.0;
+  p += uFlow;
   for(int i=0;i<NW;i++){
     vec4 w = uWaves[i];
     float k = 6.2831853 / w.z;
@@ -281,6 +288,7 @@ uniform vec4 uRipples[MAXR];
 uniform float uRough, uRain, uTime, uSunVis, uNight;
 uniform float uSea, uOutDepth, uTide, uSwell;
 uniform vec3 uShallow, uDeepCol;
+uniform vec4 uWake;
 ${WAVES}
 uniform vec3 uSunDir, uSunCol, uAmbient, uHorizon, uUnderColor, uMoonDir;
 #include <fog_pars_fragment>
@@ -343,7 +351,7 @@ vec2 rainGrad(vec2 p){
 }
 
 void main(){
-  vec2 p = vWorld.xz;
+  vec2 p = vWorld.xz + uFlow;
   vec3 toCam = cameraPosition - vWorld;
   float distCam = length(toCam);
   vec3 V = toCam / distCam;
@@ -369,7 +377,7 @@ void main(){
     g += gr0 / max(waveJ, 0.25);
   }
   float edgeFx;
-  g += rippleGrad(p, edgeFx);
+  g += rippleGrad(vWorld.xz, edgeFx);
   if(uRain > 0.01) g += rainGrad(p);
 
   vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -424,6 +432,22 @@ void main(){
     float cap = smoothstep(0.8, 0.4, waveJ) * (0.45 + 0.55*vnoise(p*vec2(1.7, 2.3) + uTime*0.2));
     cap *= smoothstep(0.3, 0.9, vnoise(p*0.13 + vec2(uTime*0.03, -uTime*0.02)) + 0.05 + 0.6*uWaveMix.w);
     foam += cap * 0.95;
+    // 航跡: 船尾のうしろ（-z）に、スクリューの泡の帯と、斜めにひろがる波（約19度）
+    if(uWake.z > 0.5){
+      vec2 q = vWorld.xz - uWake.xy;
+      float d = -q.y;
+      if(d > -0.6){
+        float dd = max(d, 0.0), ax = abs(q.x);
+        float w0 = 0.8 + dd*0.05;
+        float core = smoothstep(w0, w0*0.25, ax) * exp(-dd/75.0) * smoothstep(-0.6, 0.5, d);
+        float churn = 0.4 + 0.8*vnoise(p*vec2(1.7, 0.8) + uTime*0.7);
+        float arm = exp(-pow((ax - 0.35*dd)/(0.35 + 0.05*dd), 2.0)) * exp(-dd/85.0) * smoothstep(1.0, 6.0, dd);
+        float armN = 0.35 + 0.8*vnoise(p*vec2(2.3, 1.2) + uTime*0.3);
+        float wk = core*churn*(1.0 - 0.45*smoothstep(0.0, 25.0, dd)) + arm*armN*0.4;
+        foam += clamp(wk, 0.0, 1.0) * uWake.w;
+        bodyCol = mix(bodyCol, uShallow*light*1.6, core*0.3*exp(-dd/22.0));
+      }
+    }
     // 波頭のすけた光（太陽の側から見ると、波の山が明るい青緑に光る）
     bodyCol += vec3(0.0, 0.16, 0.14) * uSunCol * clamp(waveH*2.5 + 0.2, 0.0, 1.0) * (0.25 + sunSide) * 0.35;
     foam = clamp(foam, 0.0, 1.0);

@@ -2,13 +2,14 @@
 import { L, EN } from './i18n.js';
 import * as THREE from 'three';
 import { clamp, lerp, damp, smoothstep, TAU, noise2 } from './util.js';
-import { SPECIES, DEFAULT_BITE, BAITS, weightG, fmtWeight, rollLength, SPECIES_ORDER, TACKLE_MIN, TACKLE_MAX, TACKLE_STEP, likesOf, layerText, isSeasonal, inSeason } from './species.js';
+import { SPECIES, DEFAULT_BITE, BAITS, weightG, fmtWeight, rollLength, SPECIES_ORDER, TACKLE_MIN, TACKLE_MAX, TACKLE_STEP, likesOf, layerText, isSeasonal, inSeason, weatherFactor, seasonFactor } from './species.js';
 import { terrainHeight, pondSigned, waterDepthAt } from './terrain.js';
 import { createFishObject, displayLength } from './fishmodels.js';
 import { PIER } from './props.js';
 import { SEASON_NAMES, SEASON_ID } from './season.js';
 import { ROD_TYPES } from './rod.js';
-import { PLACE } from './place.js';
+import { PLACE, OFFSHORE } from './place.js';
+import { timeFactor } from './fishsim.js';
 import { Showcase } from './showcase.js';
 
 export const ST = {
@@ -17,6 +18,15 @@ export const ST = {
 };
 
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
+
+// 沖釣り（トローリング）: リール竿を、船から長く流す仕掛けに。魚は遠くで走り、長いやり取りになる
+const TROLL = {
+  cast: { ...ROD_TYPES.reel.cast, min: 16, max: 40, charge: 1.1, minWater: 3 },
+  maxDist: 120, distCap: 120, landDist: 4.4, reelSpeedK: 1.8, bobber: 'lure', splash: 0.55,
+  fightHint: L('巻いている… 魚が走ったら、はなして', 'Reeling… let go when it runs'),
+  reelHint: L('巻こう！（長押し）　走ったら、はなす', 'Reel in! (hold) · let go when it runs'),
+  pose: { ...ROD_TYPES.reel.pose, bendFloat: 0.34 },
+};
 const easeInOut = (t) => t * t * (3 - 2 * t);
 
 export class Game {
@@ -284,7 +294,7 @@ export class Game {
 
   // 釣れないときのヒント（そのキャストで一度ずつ）
   updateCue(dt) {
-    if (this.state !== ST.FLOAT) return;
+    if (this.state !== ST.FLOAT || OFFSHORE) return;
     this.probeT -= dt;
     if (this.probeT > 0) return;
     this.probeT = 1;
@@ -303,7 +313,7 @@ export class Game {
   }
 
   setBait(id) {
-    if (!BAITS[id]) return;
+    if (OFFSHORE || !BAITS[id]) return;
     if (this.state === ST.FLOAT || this.state === ST.BITE || this.state === ST.FIGHT || this.state === ST.CAST || this.state === ST.LAND || this.state === ST.SHOW) {
       this.ui.toast(L('エサは釣り糸を巻き上げてから変えよう', 'Reel in before changing bait'), 'info', 1800);
       return;
@@ -317,7 +327,8 @@ export class Game {
   }
 
   applyRod() {
-    this.cfg = ROD_TYPES[this.rodType];
+    if (OFFSHORE) this.rodType = 'reel';
+    this.cfg = OFFSHORE ? { ...ROD_TYPES.reel, ...TROLL } : ROD_TYPES[this.rodType];
     this.rod = this.rods[this.rodType];
     for (const [id, r] of Object.entries(this.rods)) r.setVisible(id === this.rodType);
     this.bobber.setStyle(this.cfg.bobber);
@@ -326,7 +337,7 @@ export class Game {
   }
 
   setRod(type) {
-    if (!ROD_TYPES[type] || type === this.rodType) return;
+    if (OFFSHORE || !ROD_TYPES[type] || type === this.rodType) return;
     if (this.state !== ST.IDLE) {
       this.ui.toast(L('竿を替えるには、いったん糸を巻き上げよう', 'Reel in before switching rods'), 'info', 1800);
       return;
@@ -472,6 +483,7 @@ export class Game {
 
   hintFor() {
     if (this.boat && this.boat.busy) return L('ボートをこいでいます…', 'Rowing…');
+    if (OFFSHORE) return this.ui.isTouch ? L('ボタンを押し続けて、はなすと、ルアーを船のうしろに流す', 'Hold the button, release to set the lure out behind the boat') : L('押し続けて、はなすと、ルアーを船のうしろに流す', 'Hold, then release to set the lure out behind the boat');
     if (this.ui.isTouch) return L('ボタンを押し続けて、はなして投げる', 'Hold the button, release to cast');
     return L('押し続けて、はなして投げる　／　ホイールでズーム', 'Hold, then release to cast  /  wheel to zoom');
   }
@@ -505,7 +517,9 @@ export class Game {
     let lastWater = 0;
     for (let d = 1; d <= 60; d += 0.5) {
       const x = e.x + dx * d, z = e.z + dz * d;
-      if (pondSigned(x, z) < -1.5 && waterDepthAt(x, z) > 0.25) lastWater = d; else break;
+      if (pondSigned(x, z) < -1.5 && waterDepthAt(x, z) > 0.25) lastWater = d;
+      else if (OFFSHORE && d < 4) continue;   // 船の上（船尾をこえるまで）
+      else break;
     }
     const maxD = Math.max(cc.minWater, lastWater - 0.8);
     D = Math.min(D, maxD);
@@ -567,7 +581,7 @@ export class Game {
     this.probeT = 2;
     this.layT = 0;
     this.ui.setWater(floor);
-    if (!this.save.setting('tackleIntro')) {
+    if (!OFFSHORE && !this.save.setting('tackleIntro')) {
       this.save.setting('tackleIntro', 1);
       setTimeout(() => this.ui.toast(this.ui.isTouch ? L(`水深 ${floor.toFixed(1)}m ／ ウキ下 ${this.tackle.toFixed(1)}m　右の目盛りで深さを変えられます`, `Water ${floor.toFixed(1)} m / bait depth ${this.tackle.toFixed(1)} m · change it with the scale on the right`) : L(`水深 ${floor.toFixed(1)}m ／ ウキ下 ${this.tackle.toFixed(1)}m　右の目盛り（[ ] キー）で深さを変えられます`, `Water ${floor.toFixed(1)} m / bait depth ${this.tackle.toFixed(1)} m · change it with the scale on the right ([ ] keys)`), 'info', 5200), 1800);
     }
@@ -575,11 +589,119 @@ export class Game {
     this.waitT = 0;
     this.setState(ST.FLOAT);
     this.lastLandX = p.x; this.lastLandZ = p.z;
+    if (OFFSHORE) this.startTroll();
+  }
+
+  // ---------------------------------------------------------------- 沖釣り（トローリング）
+  // ルアーは船のうしろで、水面を切って泳ぐ（ときどき、しぶきを上げて跳ねる）。
+  // 魚は、時間・天気で決まる確率で、ルアーに食いつく。食いつく前に、ルアーのうしろに魚影（大物は、背びれ）が見えることがある
+  startTroll() {
+    this.lure.active = false;   // 入り江の魚の仕組み（寄ってきて、つつく）は使わない
+    this.ui.setWater(null);
+    this.troll = { t: 0, skipT: 0.4, raise: null, wait: this.trollWait() };
+    if (!this.save.setting('trollIntro')) {
+      this.save.setting('trollIntro', 1);
+      setTimeout(() => this.ui.toast(L('ルアーを流した。あとは、リールが鳴るのを待とう。魚がかかったら、すぐクリック！', 'The lure is out. Now wait for the reel to sing. When a fish strikes, click right away!'), 'info', 5200), 1200);
+    }
+  }
+
+  // 沖の魚の、いまの出やすさ（時間・天気・季節）。重みの合計と、魚ごとの重み
+  trollOdds() {
+    const h = this.atm.hour, list = [];
+    let sum = 0;
+    for (const id of SPECIES_ORDER) {
+      const sp = SPECIES[id];
+      if (sp.zone !== 'offshore') continue;
+      const w = sp.trolling * timeFactor(sp, h) * weatherFactor(sp, this.atm.overcast, this.atm.rain) * seasonFactor(id) * (1 + 0.4 * this.luck());
+      list.push([sp, w]); sum += w;
+    }
+    return { sum, list };
+  }
+  // 次に食いつくまでの時間（秒）。昼のふつうの日で、平均 40 秒ほど
+  trollWait() {
+    const { sum } = this.trollOdds();
+    const mean = 30 / Math.max(0.15, sum);
+    return mean * (0.35 + Math.random() * 1.3);
+  }
+  trollPick() {
+    const { sum, list } = this.trollOdds();
+    let r = Math.random() * sum;
+    for (const [sp, w] of list) { if ((r -= w) <= 0) return sp; }
+    return list[list.length - 1][0];
+  }
+
+  // ルアーのうしろに魚を出す（まだ、かかっていない）
+  trollFish(sp) {
+    const f = this.sim.spawn(sp, { x: this.bobPos.x, z: this.bobPos.z - 3 });
+    f.hooked = true;            // 群れの動き（fishsim）からはずして、ここで動かす
+    f.state = 'troll';
+    f.heading = Math.PI / 2;    // +z（船のほう、ルアーと同じ向き）
+    f.y = -1.2; f.speed = 1.2;
+    return f;
+  }
+
+  updateTroll(dt) {
+    const T = this.troll;
+    if (!T) return;
+    T.t += dt;
+    // ルアーが水面を切る、小さなしぶき
+    T.skipT -= dt;
+    if (T.skipT <= 0) {
+      T.skipT = rand(0.7, 1.6);
+      const big = Math.random() < 0.35;
+      this.fx.splash(this.bobPos.x, this.bobPos.z + 0.15, big ? 0.16 : 0.07);
+      this.water.addRipple(this.bobPos.x, this.bobPos.z, big ? 0.22 : 0.1);
+      if (big) { this.dipY = 0.06; this.audio.plip(0.25, this.pan(this.bobPos.x, this.bobPos.z)); }
+    }
+    this.dipTarget = -0.03 + 0.03 * Math.sin(this.time * 3.1);
+    // 魚影: ルアーのうしろについてくる（大物は背びれが水面から出る）
+    if (T.raise) {
+      const R = T.raise, f = R.f;
+      R.t += dt;
+      const u = clamp(R.t / R.dur);
+      f.x = this.bobPos.x + Math.sin(this.time * 1.3) * 0.5;
+      f.z = this.bobPos.z - lerp(5, 1.6, easeInOut(u));
+      f.y = lerp(-1.4, f.sp.boatside ? -0.18 : -0.35, easeInOut(Math.min(1, u * 1.6)));
+      f.heading = Math.PI / 2 + Math.sin(this.time * 2.2) * 0.12;
+      f.speed = 1.4;
+      this.sim.place(f, dt);
+      if (f.sp.boatside && Math.random() < dt * 6) this.water.addRipple(f.x, f.z, 0.14);
+      if (u >= 1) { T.raise = null; this.trollStrike(f); }
+      return;
+    }
+    if (T.t >= T.wait) {
+      const sp = this.trollPick();
+      const f = this.trollFish(sp);
+      // 大物は、たいてい先に姿を見せる
+      if (Math.random() < (sp.boatside ? 0.85 : 0.4)) {
+        T.raise = { f, t: 0, dur: sp.boatside ? rand(3.2, 5) : rand(1.6, 2.8) };
+        this.ui.toast(sp.boatside ? L('ルアーのうしろに、大きなひれ…！', 'A huge fin behind the lure…!') : L('ルアーのうしろに、魚影が…', 'A shadow behind the lure…'), sp.boatside ? 'big' : 'info', 2400);
+        if (sp.boatside) this.vibrate([20, 60, 20]);
+      } else this.trollStrike(f);
+    }
+  }
+
+  // 食いついた: ルアーのところで水がはじけ、リールが鳴る。クリックで合わせる
+  trollStrike(f) {
+    f.x = this.bobPos.x; f.z = this.bobPos.z - 0.4; f.y = -0.25;
+    this.sim.place(f, 0);
+    f.state = 'bitten';
+    this.troll.strikeT = 0;
+    this.troll.dragT = 0;
+    this.onBite(f);
   }
 
   // ---------------------------------------------------------------- FLOAT
   updateFloat(dt, pressed) {
     this.waitT += dt;
+    if (OFFSHORE) {
+      this.updateTroll(dt);
+      if (this.state !== ST.FLOAT) return;
+      this.updateBobberBob(dt);
+      this.ui.setHint(this.troll && this.troll.raise ? L('来るぞ…！', 'Here it comes…!') : L('ルアーを引いている…　リールが鳴ったら、すぐクリック（クリックで巻き上げ）', 'Trolling… click as soon as the reel sings (click to reel in)'));
+      if (pressed) this.startRetrieve();
+      return;
+    }
     this.updateBobberBob(dt);
     this.ui.setHint(this.waitT < 3 ? L('ウキをじっと見守ろう…', 'Watch the bobber…') : L('ウキが沈んだら、すぐクリック！（クリックで巻き上げ）', 'Click as soon as the bobber sinks! (click to reel in)'));
     if (pressed) {
@@ -667,7 +789,8 @@ export class Game {
     this.vibrate([30, 30, 60]);
     this.water.addRipple(this.bobPos.x, this.bobPos.z, be.ripple || 0.6);
     this.fx.splash(this.bobPos.x, this.bobPos.z, be.splash || 0.18);
-    this.ui.toast(L('ウキが沈んだ！　いまだ！', 'The bobber sank! Now!'), 'big', 1300);
+    this.ui.toast(OFFSHORE ? L('リールが鳴った！　いまだ！', 'The reel is singing! Now!') : L('ウキが沈んだ！　いまだ！', 'The bobber sank! Now!'), 'big', 1300);
+    if (OFFSHORE) { this.audio.drag(1); this.dipY = -0.6; this.bobber.group.visible = true; }
     this.ui.flashBite();
   }
 
@@ -685,6 +808,22 @@ export class Game {
   updateBite(dt, pressed) {
     this.updateBobberBob(dt);
     this.ui.setHint(L('いまだ！クリック！', 'Now! Click!'));
+    if (OFFSHORE && this.troll) {
+      const T = this.troll;
+      T.strikeT = (T.strikeT || 0) + dt;
+      T.dragT -= dt;
+      if (T.dragT <= 0) { T.dragT = 0.1; this.audio.drag(0.9); }
+      // 合わせないでいると、はずれる
+      if (T.strikeT > 3.2 && !pressed) {
+        const f = this.biteFish;
+        this.biteFish = null;
+        if (f) { f.hooked = false; f.state = 'flee'; f.t = 4; f.cool = 30; setTimeout(() => this.sim.remove(f), 6000); }
+        this.ui.toast(L('はずれた…　次は、すぐに合わせよう', 'It came off… strike faster next time'), 'warn', 2200);
+        this.setState(ST.FLOAT);
+        this.troll = { t: 0, skipT: 0.4, raise: null, wait: this.trollWait() };
+        return;
+      }
+    }
     if (!this.biteFish || !this.biteFish.alive) { this.dipTarget = 0; this.setState(ST.FLOAT); return; }
     if (pressed) this.hookSet();
   }
@@ -703,7 +842,7 @@ export class Game {
     // ごくまれに長靴
     let fish = f;
     let junk = null;
-    if (!f.sp.legend && Math.random() < 0.035) {
+    if (!f.sp.legend && !OFFSHORE && Math.random() < 0.035) {
       const sp = SPECIES.boot;
       const cm = rollLength(sp, Math.random);
       junk = { sp, cm, obj: createFishObject(sp, cm), x: f.x, z: f.z, y: -0.3, heading: f.heading, speed: 0, alive: true, hooked: true, isJunk: true };
@@ -722,11 +861,13 @@ export class Game {
     this.fight = {
       f: fish, sp,
       dist: Math.hypot(dx, dz), ang: Math.atan2(dx, -dz),
-      tension: 0.3, stamina: 1, running: true, runT: rand(1.0, 1.8), runPow: clamp(sp.strength * 0.9 + 0.1), runDir: Math.random() < 0.5 ? -1 : 1,
+      tension: 0.3, stamina: 1, running: true, runT: sp.pelagic ? rand(2.6, 4.6) : rand(1.0, 1.8), runPow: clamp(sp.strength * 0.9 + 0.1), runDir: Math.random() < 0.5 ? -1 : 1,
+      dragT: 0, jump: null, jumps: 0,
       highT: 0, t: 0, thrashT: 1.5, rodShake: 0, rippleT: 0,
       hint: 0, skipFirst: true,
     };
     this.tension = 0.3;
+    this.troll = null;
     this.setState(ST.FIGHT);
     this.dipTarget = -0.18;
     this.ui.setTension(0.3);
@@ -751,7 +892,7 @@ export class Game {
         F.runT = rand(0.7, 2.0) / (0.45 + sp.strength * 0.8);
       } else {
         F.running = true;
-        F.runT = rand(0.7, 1.9);
+        F.runT = sp.pelagic ? rand(1.4, 3.2) : rand(0.7, 1.9);
         F.runPow = clamp(sp.strength * rand(0.6, 1.15) * (0.35 + 0.65 * F.stamina) + 0.05, 0.03, 1);
         F.runDir = Math.random() < 0.5 ? -1 : 1;
         if (sp.strength > 0.2) this.audio.thrash(this.pan(fish.x, fish.z));
@@ -775,14 +916,16 @@ export class Game {
       F.stamina -= (0.045 + 0.06 * pull) * dt * this.cfg.staminaK / Math.max(0.15, sp.stamina) * (F.tension > 0.35 ? 1 : 0.5);
       this.rod.spinReel(dt * 24);
     } else {
-      F.dist += pull * 2.4 * dt * (reeling ? 0.3 : 1);
+      F.dist += pull * (sp.pelagic ? 2.2 + 2.4 * sp.speed : 2.4) * dt * (reeling ? 0.3 : 1);
+      // 糸が出ていくときは、リールのドラグが鳴る
+      if (OFFSHORE && F.running && pull > 0.25) { F.dragT -= dt; if (F.dragT <= 0) { F.dragT = 0.1; this.audio.drag(pull); } }
       F.stamina -= 0.01 * dt / Math.max(0.15, sp.stamina);
     }
     F.stamina = clamp(F.stamina, 0, 1);
     // 走る方向へ円弧を描く
     F.ang += F.runDir * (F.running ? 0.28 * F.runPow : 0.04) * dt;
     F.atCap = F.dist > this.cfg.maxDist;
-    F.dist = clamp(F.dist, 1.2, Math.min(40, this.cfg.maxDist));
+    F.dist = clamp(F.dist, 1.2, Math.min(this.cfg.distCap || 40, this.cfg.maxDist));
 
     // 沼の外に出ないように
     const e = this.player.eye;
@@ -814,9 +957,32 @@ export class Game {
       }
     }
     F.surface = Math.max(0, (F.surface || 0) - dt);
-    const depthNow = lerp(-0.1, -0.5, F.stamina);
-    fish.y = damp(fish.y ?? -0.3, F.surface > 0 ? 0.05 : depthNow, 8, dt);
-    fish.pitch = F.surface > 0 ? 0.5 * Math.sin(F.surface * 20) : 0;
+    // 跳ねる魚（カジキ・シイラ）は、走っているときに海から跳び上がる
+    if (sp.leap && !F.jump && F.running && F.dist > 7 && Math.random() < dt * 0.16 * sp.leap * (0.4 + F.stamina)) {
+      F.jump = { t: 0, dur: rand(1.0, 1.5) * (sp.boatside ? 1.2 : 0.9), h: (sp.boatside ? rand(1.0, 2.0) : rand(0.6, 1.2)) * (0.5 + 0.5 * F.stamina), spin: rand(-1, 1) };
+      this.fx.splash(fish.x, fish.z, 0.7 + sp.strength * 0.6);
+      this.audio.splash(0.8, this.pan(fish.x, fish.z));
+      if (F.jumps++ === 0) this.ui.toast(sp.boatside ? L('跳んだ！　カジキだ！', 'It jumped! A marlin!') : L('跳んだ！', 'It jumped!'), 'big', 1400);
+    }
+    const deep = sp.pelagic && !sp.leap ? 2.6 : 0.5;
+    const depthNow = lerp(-0.1, -deep, F.stamina);
+    if (F.jump) {
+      const J = F.jump;
+      J.t += dt;
+      const u = clamp(J.t / J.dur);
+      fish.y = -0.3 + (J.h + 0.5) * Math.sin(Math.PI * u) - 0.1;
+      fish.pitch = lerp(1.0, -1.1, u);
+      fish.roll = J.spin * Math.sin(Math.PI * u) * 1.2;
+      if (u >= 1) {
+        F.jump = null;
+        this.fx.splash(fish.x, fish.z, 0.9 + sp.strength * 0.5);
+        this.audio.splash(1, this.pan(fish.x, fish.z));
+        this.water.addRipple(fish.x, fish.z, 1.2);
+      }
+    } else {
+      fish.y = damp(fish.y ?? -0.3, F.surface > 0 ? 0.05 : depthNow, 8, dt);
+      fish.pitch = F.surface > 0 ? 0.5 * Math.sin(F.surface * 20) : 0;
+    }
 
     // ---- 波紋
     F.rippleT -= dt;
@@ -849,7 +1015,7 @@ export class Game {
     fo.yaw = -F.ang;
     fo.pitch = Math.max(-0.24, Math.atan2((fish.y ?? -0.3) - e.y, Math.max(F.dist, 1.5)) * 0.7);
     fo.roll = -F.runDir * (F.running ? F.runPow : 0) * 0.045;
-    fo.zoom = -10 * clamp((F.dist - 8) / 16);
+    fo.zoom = -10 * clamp((F.dist - 8) / 16) - (F.jump ? 10 * clamp((F.dist - 10) / 30) : 0);   // 跳んだ魚は、ぐっと寄って見る
     this.player.follow = fo;
 
     // ---- ヒント
@@ -895,13 +1061,19 @@ export class Game {
     const sp = fish.sp;
     const g = weightG(sp, fish.cm);
     const depth = this.hookDepth || -this.lure.depth;
-    const rec = this.save.record(sp.id, fish.cm, g, sp.junk ? null : depth, sp.junk ? null : SEASON_ID);
-    this.pendingInfo = { sp, cm: fish.cm, g, depth, bait: this.bait, ...rec };
+    const rec = this.save.record(sp.id, fish.cm, g, sp.junk || OFFSHORE ? null : depth, sp.junk ? null : SEASON_ID);
+    this.pendingInfo = { sp, cm: fish.cm, g, depth, bait: this.bait, ...rec, troll: OFFSHORE };
+    // 大きすぎる魚（カジキ）は、竿の先まで上げずに、船尾のうしろの水面へよせる
+    if (sp.boatside) {
+      const e = this.player.eye;
+      this.land.boat = new THREE.Vector3(e.x + 0.3, 0.12, e.z - 4.6);   // 水面に横たわって、背と背びれが見える高さ
+    }
   }
 
   updateLand(dt) {
     const L = this.land;
     L.t += dt;
+    if (L.boat) { this.updateLandBoatside(dt); return; }
     const u = clamp(L.t / 1.1);
     const f = this.catchObj;
     const tip = this.rod.tip;
@@ -918,6 +1090,31 @@ export class Game {
     if (u >= 1) {
       this.setState(ST.SHOW);
       this.enterShow(f, f.obj.group.position, f.obj.group.quaternion);
+    }
+  }
+
+  // 船べりによせる（カジキ）: 水面に横たわる姿を、船尾から見下ろす
+  updateLandBoatside(dt) {
+    const L = this.land, f = this.catchObj;
+    const u = clamp(L.t / 2.2), e = easeInOut(u);
+    const p = this._v2.lerpVectors(L.from, L.boat, e);
+    f.x = p.x; f.z = p.z; f.y = p.y;
+    f.heading = lerp(f.heading, 0, 1 - Math.exp(-3 * dt));   // 横向き（+x）に
+    f.pitch = 0; f.roll = 0.15; f.speed = 0.3 * (1 - u);
+    this.sim.place(f, dt);
+    this.bobPos.set(p.x + 1.2, 0.05, p.z);
+    this.bobber.group.position.copy(this.bobPos);
+    if (Math.random() < dt * 5) this.water.addRipple(p.x + (Math.random() - 0.5) * 2, p.z, 0.2);
+    if (u >= 1) {
+      this.setState(ST.SHOW);
+      this.showT = 0;
+      this.boatShow = true;
+      this.bobber.group.visible = false;
+      this.cardPending = true;
+      this.ui.setShowing(true);
+      const ey = this.player.eye;
+      this.player.baseYaw = -Math.atan2(p.x - ey.x, -(p.z - ey.z));
+      this.player.basePitch = -0.36;
     }
   }
 
@@ -987,6 +1184,16 @@ export class Game {
   updateShow(dt) {
     this.showT += dt;
     const f = this.catchObj;
+    if (this.boatShow) {
+      // 船べりの水面で、ゆっくり尾をふる
+      f.speed = 0.25; f.heading = Math.sin(this.time * 0.7) * 0.05;
+      // 船尾のうしろの波に、いっしょに上下する
+      const w = this.water.waveAt ? this.water.waveAt(f.x, f.z) : null;
+      f.y = 0.12 + (w ? w.y * 0.8 : 0);
+      this.sim.place(f, dt);
+      if (this.cardPending && this.showT > 0.6) this.revealCard();
+      return;
+    }
     const ev = this.showcase.update(dt, this.camera, this.ui.isNarrow);
     // 魚の大きさに合わせて画角を決める（小さな魚はぐっと寄る）
     this.player.targetFov = this.showcase.fovDeg;
@@ -1011,6 +1218,17 @@ export class Game {
     this.cardPending = false;
     this.ui.hideCatch();
     this.audio.uiTick();
+    if (this.boatShow) {
+      // カジキ: タグをつけて、海へ帰す
+      this.boatShow = false;
+      this.ui.setShowing(false);
+      this.releaseFish(f, false);
+      this.ui.toast(L(`${f.sp.name} ${(f.cm / 100).toFixed(2)}m。タグをつけて、海へ帰した。またどこかで`, `${f.sp.name}, ${(f.cm / 100).toFixed(2)} m. Tagged and released — until next time`), 'big', 3200);
+      if (this.save.achieve('kajiki')) setTimeout(() => this.ui.toast(L('海の王さまに会えた。一生の思い出', 'You met the king of the sea. A memory for life'), 'big', 3600), 3400);
+      this.catchObj = null; this.fight = null; this.showLight.intensity = 0;
+      this.endToIdle();
+      return;
+    }
     this.showcase.end();
     this.ui.setShowing(false);
     if (this.fovBefore != null) { this.player.targetFov = this.fovBefore; this.fovBefore = null; }
@@ -1068,12 +1286,15 @@ export class Game {
     f.fleeFrom = { x: e.x, z: e.z };
     f.cool = 25;
     f.speed = 1.0;
+    if (OFFSHORE) setTimeout(() => this.sim.remove(f), 7000);
     this.fx.splash(f.x, f.z, 0.5);
     this.audio.splash(0.5, this.pan(f.x, f.z));
   }
 
   // ---------------------------------------------------------------- RETRIEVE
   startRetrieve() {
+    if (this.troll && this.troll.raise) this.sim.remove(this.troll.raise.f);
+    this.troll = null;
     this.sim.lureGone();
     this.lure.active = false;
     this.biteFish = null;
@@ -1106,6 +1327,7 @@ export class Game {
 
   endToIdle() {
     this.setState(ST.IDLE);
+    this.troll = null;
     this.lure.active = false;
     this.biteFish = null;
     this.twitch = null;

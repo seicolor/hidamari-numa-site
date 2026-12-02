@@ -408,6 +408,20 @@ export class Bobber {
           return lin(0x2a1a0e);
         }
       ),
+      // トローリングのルアー（沖釣り）: 光るヘッドと、ひらひらのスカート。横に寝かせて、頭を船のほう(+z)へ
+      lure: (() => {
+        const g = mk(
+          [[0.0, 0.17], [0.014, 0.165], [0.022, 0.14], [0.024, 0.08], [0.02, 0.05], [0.024, 0.03], [0.036, -0.06], [0.046, -0.14], [0.05, -0.2], [0.0, -0.2]],
+          (x, y) => {
+            if (y > 0.05) return lin(0xff5aa8);
+            if (y > 0.03) return lin(0xe8e8f0);
+            const stripe = Math.floor(Math.atan2(x, y) * 4) % 2;
+            return stripe ? lin(0x2a8ad8) : lin(0xe8f0ff);
+          }
+        );
+        g.rotateX(Math.PI / 2);
+        return g;
+      })(),
     };
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.0, emissive: new THREE.Color(0.2, 0.03, 0.0) });
     patchMaterial(mat, { underwater: true });
@@ -450,7 +464,11 @@ export class Bobber {
   setStyle(name) {
     this.styleName = name;
     this.body.geometry = this.geos[name];
-    if (name === 'hera') {
+    if (name === 'lure') {
+      this.glow.position.y = 0; this.glow.scale.setScalar(0.01); this.scale = 1.5; this.eyeY = 0.02;
+      this.led.position.y = 0; this.led.scale.set(0.01, 0.01, 0.01); this.halo.position.set(0, 0.04, 0); this.halo.scale.setScalar(0.3);
+      this.ledMat.userData.col = [0, 0, 0]; this.haloMat.userData.col = [0.4, 0.9, 1.6];
+    } else if (name === 'hera') {
       this.glow.position.y = 0.515; this.glow.scale.setScalar(0.6); this.scale = 1.5; this.eyeY = 0.05;
       this.led.position.y = 0.482; this.led.scale.set(0.52, 1, 0.52); this.halo.position.y = 0.5; this.halo.scale.setScalar(0.1);
       this.ledMat.userData.col = [3.0, 0.35, 0.2]; this.haloMat.userData.col = [1.5, 0.2, 0.12];
@@ -466,7 +484,7 @@ export class Bobber {
   setNight(k, dist = 0) {
     this._night = k;
     // 遠くのウキは、光のにじみを少し大きくして見つけやすく
-    this.halo.scale.setScalar((this.styleName === 'hera' ? 0.1 : 0.14) * (1 + 0.05 * Math.min(40, Math.max(0, dist - 8))));
+    this.halo.scale.setScalar((this.styleName === 'hera' ? 0.1 : this.styleName === 'lure' ? 0.3 : 0.14) * (1 + 0.05 * Math.min(40, Math.max(0, dist - 8))));
     const on = k > 0.02;
     this.led.visible = on; this.halo.visible = on;
     this.glow.visible = k < 0.25;

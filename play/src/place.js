@@ -79,6 +79,11 @@ export const PLACES = {
   },
 };
 export const PLACE = PLACES[PLACE_ID];
+// お出かけ: ひだまり浜から、チャーター船で沖へ（?trip=offshore）。記録・図鑑は浜と同じ
+export const TRIP = (() => {
+  try { return PLACE_ID === 'hama' && new URLSearchParams(location.search).get('trip') === 'offshore' ? 'offshore' : null; } catch (e) { return null; }
+})();
+export const OFFSHORE = TRIP === 'offshore';
 export const PLACE_IDS = IDS;
 // 旅の地図の「準備中」のピン（これから増える釣り場の予告。位置は仮）
 export const SOON = [{ lat: 51.4, lon: -116.2 }, { lat: -44.9, lon: 168.7 }];

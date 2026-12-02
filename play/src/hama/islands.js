@@ -114,12 +114,12 @@ function buildIsland(I) {
   return geo;
 }
 
-export function buildIslands(parent) {
+export function buildIslands(parent, list = ISLANDS) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   patchMaterial(mat, { underwater: true, detail: 'terrain' });
   const group = new THREE.Group();
   group.name = 'islands';
-  for (const I of ISLANDS) {
+  for (const I of list) {
     const m = new THREE.Mesh(buildIsland(I), mat);
     m.receiveShadow = true;
     m.frustumCulled = true;

@@ -218,7 +218,7 @@ export class Audio {
     const wash = Math.pow(Math.max(0, Math.sin(t * 0.81 + Math.sin(t * 0.3) * 0.9)), 3);
     this.washGain.gain.setTargetAtTime((0.004 + 0.02 * wash) * (0.55 + 0.45 * Math.min(lag, 2)), now, 0.2);
     const gust = 0.5 + 0.5 * Math.sin(t * 0.37) * Math.sin(t * 0.113 + 1);
-    this.palmGain.gain.setTargetAtTime(0.002 + 0.018 * (0.35 + gust) * (0.4 + wv) * (1 - rain * 0.3), now, 0.6);
+    this.palmGain.gain.setTargetAtTime((ss && ss.offshore ? 0 : 1) * (0.002 + 0.018 * (0.35 + gust) * (0.4 + wv) * (1 - rain * 0.3)), now, 0.6);
   }
 
   // ---- 毎フレーム更新 ----
@@ -238,6 +238,7 @@ export class Audio {
     this.windF.frequency.setTargetAtTime(300 + wv * 400, now, 0.7);
     this.waterGain.gain.setTargetAtTime(0.012 + wv * 0.01, now, 0.5);
     this.rainGain.gain.setTargetAtTime(rain * (SEASON.snow ? 0.012 : 0.1), now, 1.0);   // 雪はほとんど音がしない
+    this._engine(!!(G.seaState && G.seaState.offshore), now);
     // 虫の声: 夕方〜夜がメイン、雨では静まる
     const insAmt = (0.25 * day + dusk * 0.8 + night * 1.0) * (1 - rain * 0.8) * (1 - atm.overcast * 0.2) * (HAMA ? 0 : INSECT[SEASON_ID]);   // 秋は虫の声、夏は少なめ、春と冬はほぼなし
     this.insects.forEach((ins, i) => {
@@ -479,6 +480,37 @@ export class Audio {
     this._noiseBurst(t, 0.07, 5000, 2000, 2, 0.2, 'bandpass');
     this._tone(t, 900, 0.2, 0.12, 'triangle', 380);
     this._tone(t + 0.01, 160, 0.18, 0.15, 'sine', 90);
+  }
+
+  // ドラグの音: 魚に糸を引き出されるとき、リールが「ジーッ」と鳴る（呼ぶたびに約0.1秒ぶん。rate: 0〜1 の強さ）
+  drag(rate = 1) {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime, n = 5 + Math.round(rate * 4);
+    for (let i = 0; i < n; i++) {
+      const ti = t + (i / n) * 0.1;
+      this._noiseBurst(ti, 0.012, 5600 + Math.random() * 900, 3800, 4, 0.035 + 0.04 * rate, 'bandpass', 0.25);
+      this._tone(ti, 2400 + rate * 900 + Math.random() * 120, 0.012, 0.016 + 0.014 * rate, 'square', 1800, 0.25);
+    }
+  }
+
+  // 船のエンジン（沖釣り）: ひくい、ゆっくりうなる音。G.seaState.offshore のときだけ
+  _engine(on, now) {
+    if (!on && !this.engineGain) return;
+    if (!this.engineGain) {
+      const ctx = this.ctx, g = (this.engineGain = ctx.createGain());
+      g.gain.value = 0;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 0.7;
+      for (const [f, a] of [[41, 0.6], [82.5, 0.35], [124, 0.15]]) {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+        const og = ctx.createGain(); og.gain.value = a;
+        o.connect(og); og.connect(lp); o.start();
+      }
+      const wob = ctx.createOscillator(); wob.frequency.value = 0.35;
+      const wg = ctx.createGain(); wg.gain.value = 0.006;
+      wob.connect(wg); wg.connect(g.gain); wob.start();
+      lp.connect(g); g.connect(this.amb || this.master);
+    }
+    this.engineGain.gain.setTargetAtTime(on ? 0.03 : 0, now, 1.2);
   }
 
   reelTick(rate = 1) {

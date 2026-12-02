@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SPECIES, SPECIES_ORDER, BAITS, stars, fmtWeight, weightG, likesOf, layerText, TACKLE_MIN, TACKLE_MAX } from './species.js';
 import { clamp } from './util.js';
 import { SEASON, SEASON_ID, SEASON_NAMES, SEASON_IDS, seasonOfDate } from './season.js';
-import { PLACE } from './place.js';
+import { PLACE, OFFSHORE } from './place.js';
 import { saveCanvas, saveFile } from './download.js';
 import { exportText, exportName, parseImport, applyImport } from './backup.js';
 import { IN_ARTIFACT, PLAY_URL, moveLink } from './move.js';
@@ -36,10 +36,11 @@ function likeLine(sp, c) {
   const fine = (t) => `<br><span style="color:var(--gold);font-size:13px">${t}</span>`;
   let out = '';
   if (good || poor) out += fine(`${good ? `${L('よく食う', 'Bites best')}: ${good}` : ''}${good && poor ? L('　／　', ' / ') : ''}${poor ? `<span style="color:var(--ink-dim)">${L('苦手', 'Poor')}: ${poor}</span>` : ''}`);
-  out += fine(`${L('いるタナ', 'Depth')}: ${layerText(sp)}${sp.bottom ? '' : `<span style="color:var(--ink-dim)">${L('　朝夕・雨の日は浅く、晴れた昼は深く', ' — shallower at dawn, dusk and in rain; deeper on sunny middays')}</span>`}`);
+  if (sp.zone === 'offshore') out += fine(`${L('釣りかた', 'How')}: ${layerText(sp)}`);
+  else out += fine(`${L('いるタナ', 'Depth')}: ${layerText(sp)}${sp.bottom ? '' : `<span style="color:var(--ink-dim)">${L('　朝夕・雨の日は浅く、晴れた昼は深く', ' — shallower at dawn, dusk and in rain; deeper on sunny middays')}</span>`}`);
   if (sp.season) out += fine(`${L('出会える季節', 'Season')}: ${L(`${SEASON_NAMES[sp.season]}だけ`, `${SEASON_NAMES[sp.season]} only`)}<span style="color:var(--ink-dim)">${L('　（設定の「季節」で変えられます）', ' (change it under Season in Settings)')}</span>`);
   if (c && c.count > 0 && sp.biteText) out += fine(`${L('アタリ', 'Bite')}: ${sp.biteText}`);
-  if (c && c.dmin != null) out += fine(`<span style="color:var(--ink-dim)">${L('釣れたウキ下', 'Caught at depth')}: ${c.dmin === c.dmax ? c.dmin.toFixed(1) : `${c.dmin.toFixed(1)}〜${c.dmax.toFixed(1)}`} m</span>`);
+  if (c && c.dmin != null && sp.zone !== 'offshore') out += fine(`<span style="color:var(--ink-dim)">${L('釣れたウキ下', 'Caught at depth')}: ${c.dmin === c.dmax ? c.dmin.toFixed(1) : `${c.dmin.toFixed(1)}〜${c.dmax.toFixed(1)}`} m</span>`);
   return out;
 }
 
@@ -187,7 +188,7 @@ export class UI {
           <button class="panel iconbtn" id="btnSettings" title="${L('設定 (Esc)', 'Settings (Esc)')}">${L('設定', 'Settings')}</button>
         </div>
         <div class="bl panel hudpart"><button class="blsum" id="blSum" aria-expanded="false"><span class="blsum-k">${L('竿・エサ', 'Rod · bait')}</span><span id="blSumTxt"></span><span class="blsum-a" aria-hidden="true">▾</span></button><div class="blbody"><p class="lbl">${L('竿', 'Rod')}　<span class="k">[Q]</span></p><div class="baits" id="rods"></div><p class="lbl" style="margin-top:8px">${L('エサ', 'Bait')}</p><div class="baits" id="baits"></div></div></div>
-        <div class="br hudpart"><button class="btn small" id="tankBtn" title="${L('水槽を見る (V)', 'View the aquarium (V)')}">${L('水槽を見る', 'Aquarium')}<kbd>V</kbd></button><button class="btn small" id="boatBtn" title="${L('ボートでこぎだす (B)', 'Row out in the boat (B)')}">${L('ボートにのる', 'Take the boat')}<kbd>B</kbd></button><button class="btn small" id="talkBtn" title="${L('おじいさんに話しかける (T)', 'Talk to the old man (T)')}">${L('おじいさんと話す', 'Talk to the old man')}<kbd>T</kbd></button><button class="btn small" id="catBtn" title="${L('猫に魚をあげる (C)', 'Give the cat a fish (C)')}">${L('ねこに魚をあげる', 'Feed the cat')}<kbd>C</kbd></button><div class="kept panel" id="kept">${L('びく', 'Creel')}　<b id="keptn">0</b> ${L('匹', '')}</div><button id="actbtn">${L('つる', 'Fish')}</button></div>
+        <div class="br hudpart"><button class="btn small" id="tripBtn" title="${OFFSHORE ? L('浜へもどる (N)', 'Back to the cove (N)') : L('チャーター船で沖へ出る (N)', 'Head offshore on a charter boat (N)')}">${OFFSHORE ? L('浜へもどる', 'Back to the cove') : L('沖へ出る', 'Go offshore')}<kbd>N</kbd></button><button class="btn small" id="tankBtn" title="${L('水槽を見る (V)', 'View the aquarium (V)')}">${L('水槽を見る', 'Aquarium')}<kbd>V</kbd></button><button class="btn small" id="boatBtn" title="${L('ボートでこぎだす (B)', 'Row out in the boat (B)')}">${L('ボートにのる', 'Take the boat')}<kbd>B</kbd></button><button class="btn small" id="talkBtn" title="${L('おじいさんに話しかける (T)', 'Talk to the old man (T)')}">${L('おじいさんと話す', 'Talk to the old man')}<kbd>T</kbd></button><button class="btn small" id="catBtn" title="${L('猫に魚をあげる (C)', 'Give the cat a fish (C)')}">${L('ねこに魚をあげる', 'Feed the cat')}<kbd>C</kbd></button><div class="kept panel" id="kept">${L('びく', 'Creel')}　<b id="keptn">0</b> ${L('匹', '')}</div><button id="actbtn">${L('つる', 'Fish')}</button></div>
         <div class="bc">
           <div id="hint"></div>
           <div class="gauge" id="power"><div class="name"><span>${L('投げる力', 'Cast power')}</span></div><div class="gbar"><div class="fill"></div></div></div>
@@ -236,7 +237,12 @@ export class UI {
     $('#btnSettings', this.hud).addEventListener('click', () => this.toggleSettings());
     $('#btnSound', this.hud).addEventListener('click', () => this.handlers.onMute && this.handlers.onMute());
     this.tankBtn = $('#tankBtn', this.hud);
-    if (!PLACE.tank) this.tankBtn.style.display = 'none';
+    if (!PLACE.tank || OFFSHORE) this.tankBtn.style.display = 'none';
+    // お出かけ（沖釣り）: ひだまり浜からだけ行ける
+    this.tripBtn = $('#tripBtn', this.hud);
+    if (PLACE.id !== 'hama') this.tripBtn.style.display = 'none';
+    this.tripBtn.addEventListener('click', () => this.handlers.onTrip && this.handlers.onTrip());
+    if (OFFSHORE) document.body.classList.add('trip-offshore');
     this.tankBtn.addEventListener('click', () => this.handlers.onTank && this.handlers.onTank());
     this.boatBtn = $('#boatBtn', this.hud);
     if (!PLACE.boat) this.boatBtn.style.display = 'none';
@@ -663,12 +669,13 @@ export class UI {
         </div>
         <div class="ruler">${rulerSVG(sp, info.cm)}</div>
         ${sizeNote(sp, info.cm) ? `<div class="szn">${sizeNote(sp, info.cm)}</div>` : ''}
-        ${!junk && info.depth != null ? `<div class="szn tk">${L(`ウキ下 ${info.depth.toFixed(1)} m ・ ${BAITS[info.bait] ? BAITS[info.bait].name : ''}で釣れた`, `Caught at ${info.depth.toFixed(1)} m · on ${BAITS[info.bait] ? BAITS[info.bait].name.toLowerCase() : ''}`)}</div>` : ''}
+        ${info.troll ? `<div class="szn tk">${L('トローリング（船で引くルアー）で釣れた', 'Caught trolling a lure behind the boat')}</div>` : ''}
+        ${!junk && info.depth != null && !info.troll ? `<div class="szn tk">${L(`ウキ下 ${info.depth.toFixed(1)} m ・ ${BAITS[info.bait] ? BAITS[info.bait].name : ''}で釣れた`, `Caught at ${info.depth.toFixed(1)} m · on ${BAITS[info.bait] ? BAITS[info.bait].name.toLowerCase() : ''}`)}</div>` : ''}
         ${!junk && !info.isNew && info.entry ? `<div class="rec">${L(`これまでの最大 ${info.entry.best.toFixed(1)} cm ・ ${info.entry.count}匹目`, `Best so far ${info.entry.best.toFixed(1)} cm · catch no. ${info.entry.count}`)}</div>` : ''}
         <p class="ds">${sp.desc}</p>
         <div class="acts">
-          <button class="btn primary" data-c="keep">${keepLabel}<kbd>K</kbd></button>
-          <button class="btn" data-c="release">${relLabel}<kbd>R</kbd></button>
+          ${sp.boatside ? '' : `<button class="btn primary" data-c="keep">${keepLabel}<kbd>K</kbd></button>`}
+          <button class="btn${sp.boatside ? ' primary' : ''}" data-c="release">${sp.boatside ? L('タグをつけて、海へ帰す', 'Tag and release') : relLabel}<kbd>R</kbd></button>
           ${tankBtn}
           <button class="btn gyb" data-g="1" title="${L('魚拓（和紙に墨で刷った記念画像）', 'Gyotaku — a fish print in ink on washi paper')}">${L('魚拓', 'Fish print')}<kbd>G</kbd></button>
         </div>

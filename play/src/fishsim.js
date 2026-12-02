@@ -15,7 +15,7 @@ const angDiff = (a, b) => {
   return d;
 };
 
-function timeFactor(sp, hour) {
+export function timeFactor(sp, hour) {
   // 朝まずめ・夕まずめは、日の出・日の入りの前後（秋は 4時12分〜7時半・16時12分〜19時48分）
   const h = hour, r = SEASON.sun.rise, st = SEASON.sun.set;
   const a = sp.active;
@@ -43,7 +43,7 @@ export class FishSim {
 
   populate() {
     for (const sp of Object.values(SPECIES)) {
-      if (sp.junk || !inSeason(sp)) continue;
+      if (sp.junk || !inSeason(sp) || !this.inZone(sp)) continue;
       for (let i = 0; i < sp.count; i++) this.spawn(sp);
     }
   }
@@ -83,6 +83,11 @@ export class FishSim {
     this.fish.push(f);
     return f;
   }
+
+  // その場所（入り江 / 沖）にいる魚か。this.zone は場所の world.js が決める（ないときは入り江）
+  inZone(sp) { return (sp.zone || 'cove') === (this.zone || 'cove'); }
+  // 沖の魚は、群れの数ではなく、トローリングでの出やすさで重みをつける
+  zoneWeight(sp) { return !this.inZone(sp) ? 0 : this.zone === 'offshore' ? sp.trolling || 0 : sp.count; }
 
   okPos(f, x, z, margin = 1.3) {
     const s = pondSigned(x, z);
@@ -124,8 +129,9 @@ export class FishSim {
     let sum = 0, n = 0;
     for (const sp of Object.values(SPECIES)) {
       if (sp.junk || !inSeason(sp)) continue;
-      sum += sp.count * timeFactor(sp, hour) * weatherFactor(sp, overcast, rain) * seasonFactor(sp.id);
-      n += sp.count;
+      const w = this.zoneWeight(sp);
+      sum += w * timeFactor(sp, hour) * weatherFactor(sp, overcast, rain) * seasonFactor(sp.id);
+      n += w;
     }
     return n ? sum / n : 1;
   }

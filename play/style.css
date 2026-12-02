@@ -342,7 +342,10 @@ body.calm .toast.big{animation:tin .35s ease-out both}
 .bspot .bd{font-size:12.5px;color:var(--ink-dim);letter-spacing:.06em;line-height:1.6}
 
 /* ---------- 水槽（ひだまり浜の鑑賞モード） ---------- */
-#tankBtn{pointer-events:auto}
+#tankBtn,#tripBtn{pointer-events:auto}
+#hud.fighting #tripBtn,#hud.showing #tripBtn{display:none}
+/* 沖釣り: ウキ下の目盛り・竿とエサのえらび（トローリングでは使わない）は出さない */
+body.trip-offshore #depth,body.trip-offshore .bl{display:none}
 #hud.fighting #tankBtn,#hud.showing #tankBtn{display:none}
 #hud.aqmode .hudpart,#hud.aqmode .bc,#hud.aqmode #marker{opacity:0!important;pointer-events:none!important}
 #fade{position:fixed;inset:0;background:#05080a;opacity:0;pointer-events:none;transition:opacity .36s ease;z-index:60}

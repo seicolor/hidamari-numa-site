@@ -58,6 +58,7 @@ export function layerFit(sp, bd, floor, shift = 1) {
 // 図鑑・ヒント用の言いかた
 export function layerText(sp) {
   if (sp.junk || !sp.layer) return '';
+  if (sp.zone === 'offshore') return L('沖で、トローリング（浜の「沖へ出る」から、船で）', 'Offshore, trolling (take the boat with “Go offshore” at the cove)');
   if (sp.bottom) return L('底ぎわ（エサを底まで）', 'On the bottom (bait right down)');
   const [lo, hi] = sp.layer;
   const mid = (lo + hi) / 2;

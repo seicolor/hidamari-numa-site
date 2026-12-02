@@ -3,6 +3,7 @@ import { EN } from '../i18n.js';
 //  ハワイの入り江にすむ魚を中心に。ヤッコ・ハギ・ツノダシ・チョウチョウウオなど、見ばえのする魚を多めに。
 //  体の絵・形は ../reeffish.js
 import '../reeffish.js';
+import '../pelagic.js';
 import { TIDE } from './terrain.js';
 import { G } from '../materials.js';
 
@@ -107,6 +108,40 @@ export const SPECIES = {
     rumor: '雨の夜、オキアミを深く沈めると、大きな影が寄ってくる……という噂。',
     thumb: [1.0, 0.55], tint: 0xdfd6b8,
   },
+  // ---- 沖（お出かけ・トローリング）の魚。zone: 'offshore' は、入り江にはいない。沖では、船で引くルアーに食いつく
+  //  trolling: トローリングでの出やすさ（1=よく出る）。boatside: 大きすぎて、手にのせられない（船べりで、はかって放す）
+  shiira: {
+    id: 'shiira', name: 'シイラ', ruby: 'しいら', latin: 'Coryphaena hippurus', kind: 'swim', zone: 'offshore', pelagic: true,
+    cm: [60, 135], k: 0.0088, rarity: 2, strength: 0.75, stamina: 1.4, speed: 1.2, trolling: 1.0, leap: 0.7,
+    bait: { worm: 1, dough: 1, gluten: 1 }, minDepth: 5, layer: [0, 3],
+    active: { dawn: 1.4, day: 1.2, dusk: 1.1, night: 0.15 }, nibble: [1, 1], hook: 1.2, count: 0, seeR: 8,
+    desc: 'ハワイでは「マヒマヒ」。流木や浮き藻のかげに群れ、トビウオを追う。かかると、金色と青に光りながら何度も跳ねる。釣り上げると、みるみる色が変わっていく。',
+    thumb: [0.9, 0.55],
+  },
+  ono: {
+    id: 'ono', name: 'カマスサワラ', ruby: 'かますさわら', latin: 'Acanthocybium solandri', kind: 'swim', zone: 'offshore', pelagic: true,
+    cm: [90, 175], k: 0.0068, rarity: 3, strength: 0.85, stamina: 1.1, speed: 1.6, trolling: 0.55, leap: 0,
+    bait: { worm: 1, dough: 1, gluten: 1 }, minDepth: 5, layer: [0, 3],
+    active: { dawn: 1.6, day: 0.9, dusk: 1.3, night: 0.1 }, nibble: [1, 1], hook: 1.1, count: 0, seeR: 8,
+    desc: 'ハワイでは「オノ」（おいしい、という意味）。海でいちばん足の速い魚のひとつ。かかった瞬間、リールが悲鳴をあげて、糸がいっきに出ていく。するどい歯で、ルアーを切られることも。',
+    thumb: [0.92, 0.5],
+  },
+  ahi: {
+    id: 'ahi', name: 'キハダ', ruby: 'きはだ', latin: 'Thunnus albacares', kind: 'swim', zone: 'offshore', pelagic: true,
+    cm: [60, 170], k: 0.0172, rarity: 3, strength: 0.95, stamina: 2.2, speed: 1.4, trolling: 0.6, leap: 0,
+    bait: { worm: 1, dough: 1, gluten: 1 }, minDepth: 5, layer: [0, 3],
+    active: { dawn: 1.5, day: 0.9, dusk: 1.4, night: 0.2 }, nibble: [1, 1], hook: 1.2, count: 0, seeR: 8,
+    desc: 'ハワイでは「アヒ」。黄色い長いひれの、マグロのなかま。かかると深く深くもぐり、なかなか浮いてこない。根くらべの相手。',
+    thumb: [0.9, 0.6],
+  },
+  kajiki: {
+    id: 'kajiki', name: 'クロカジキ', ruby: 'くろかじき', latin: 'Makaira nigricans', kind: 'swim', zone: 'offshore', pelagic: true, boatside: true,
+    cm: [190, 380], k: 0.0066, rarity: 4, strength: 1.0, stamina: 3.4, speed: 1.6, trolling: 0.16, leap: 1.0,
+    bait: { worm: 1, dough: 1, gluten: 1 }, minDepth: 5, layer: [0, 3],
+    active: { dawn: 1.2, day: 1.1, dusk: 1.2, night: 0.1 }, nibble: [1, 1], hook: 1.6, count: 0, seeR: 10,
+    desc: 'ハワイでは「アウ」。長いやりのような口先と、青くかがやく背。海の王さま。ルアーのうしろに、ふいに大きなひれがあらわれる。かかると何度も海から跳び上がる。大きすぎるので、船べりで長さをはかって、海へ帰す。',
+    thumb: [0.95, 0.45],
+  },
   boot: {
     id: 'boot', model: 'sandal', name: 'ビーチサンダル', ruby: 'びーちさんだる', latin: 'Calceus littoralis', kind: 'boot',
     cm: [24, 30], k: 0.012, rarity: 1, strength: 0.3, stamina: 0.3, speed: 0,
@@ -130,6 +165,7 @@ const WX = {
   hifuki: [1.25, 0.8, 0.4],
   uhu: [1.2, 0.9, 0.6],
   papio: [0.8, 1.15, 1.6],
+  shiira: [1.1, 1.1, 0.8], ono: [0.9, 1.2, 1.0], ahi: [0.9, 1.15, 1.0], kajiki: [1.1, 1.0, 0.7],
   nushi: [0.1, 0.9, 2.8],
   boot: [1, 1, 1],
 };
@@ -147,6 +183,10 @@ const BITE = {
   hifuki: { tick: { amp: -0.01, dur: 0.12, up: 0.6, gap: [0.2, 0.5], snd: 'chiku', vib: 6 }, end: { lift: 0.03, liftT: 0.4, sink: -0.08, rate: 12, snd: 'soft' }, text: 'ほんのかすかに、チクッ。ウキの動きを見のがさないで' },
   uhu: { tick: { amp: -0.04, dur: 0.6, up: 0.2, gap: [0.8, 1.6], drift: 0.05, snd: 'zuru', vib: 14 }, end: { sink: -0.55, rate: 9, drift: 0.14, ripple: 0.7, splash: 0.22, snd: 'heavy' }, text: 'ウキがじわじわ引かれて、ぐぐっと深くに沈む' },
   papio: { tick: { amp: -0.08, dur: 0.18, up: 0, gap: [0.6, 1.4], snd: 'gon', vib: 26 }, end: { sink: -0.7, rate: 30, drift: 0.2, ripple: 1.0, splash: 0.35, snd: 'heavy' }, text: 'ガツンと一気に、ウキごとひったくっていく' },
+  shiira: { tick: { amp: -0.1, dur: 0.2, up: 0 }, end: { sink: -0.7, rate: 30, ripple: 1.2, splash: 0.6, snd: 'heavy' }, text: 'ルアーのうしろで、金色の体がひるがえる。ガツン！' },
+  ono: { tick: { amp: -0.1, dur: 0.2, up: 0 }, end: { sink: -0.8, rate: 40, ripple: 1.0, splash: 0.5, snd: 'heavy' }, text: 'なにも見えないまま、いきなりリールが悲鳴をあげる' },
+  ahi: { tick: { amp: -0.1, dur: 0.2, up: 0 }, end: { sink: -0.9, rate: 30, ripple: 1.2, splash: 0.7, snd: 'heavy' }, text: 'ルアーのまわりで水がわきたち、重く引きこまれる' },
+  kajiki: { tick: { amp: -0.1, dur: 0.2, up: 0 }, end: { sink: -0.9, rate: 12, ripple: 1.6, splash: 1.0, snd: 'heavy' }, text: 'ルアーのうしろに、大きなひれ。やりのような口先で、ルアーをたたく' },
   nushi: { tick: { amp: -0.12, dur: 1.2, up: 0, gap: [1.4, 2.4], drift: 0.08, snd: 'gon', vib: 40 }, end: { sink: -0.9, rate: 4, ripple: 1.3, splash: 0.5, drift: 0.2, snd: 'heavy' }, text: 'ウキが、ゆっくり、深みへ引きずりこまれていく……' },
 };
 for (const [id, b] of Object.entries(BITE)) { SPECIES[id].bite = { tick: b.tick, end: b.end }; SPECIES[id].biteText = b.text; }
@@ -159,7 +199,7 @@ export const SEASON_ACT = {
 export const LAYER_SEASON = { summer: 1.0, winter: 1.08 };
 
 // 図鑑の並び
-export const SPECIES_ORDER = ['aholehole', 'himeSuzume', 'kiiroHagi', 'muramasa', 'hashinaga', 'tsunodashi', 'potter', 'hifuki', 'uhu', 'papio', 'nushi', 'boot'];
+export const SPECIES_ORDER = ['aholehole', 'himeSuzume', 'kiiroHagi', 'muramasa', 'hashinaga', 'tsunodashi', 'potter', 'hifuki', 'uhu', 'papio', 'nushi', 'shiira', 'ono', 'ahi', 'kajiki', 'boot'];
 
 // 今日のお題（daily.js）の材料
 export const QUEST = {
@@ -205,6 +245,10 @@ const EN_TEXT = {
     uhu: ['Redlip Parrotfish', 'Uhu', 'It scrapes algae off the coral with its beak-like teeth and turns the rock into white sand. Big males are green, darker toward the front, with a lyre-shaped tail. It pulls much harder than it looks.'],
     papio: ['Giant Trevally (young)', 'Pāpio', 'A young giant trevally — when it grows up it is called ulua. At dawn and dusk it chases small fish into the cove. Fast, and it runs.'],
     nushi: ['Ulua, Lord of the Sea', 'Ulua', 'A great giant trevally that has roamed the open ocean for decades. During a night-time shower it comes over the reef into the deep water of the cove.', 'On a rainy night, sink krill deep and a huge shadow draws near… or so the rumour goes.'],
+    shiira: ['Mahi-mahi', 'Mahimahi', 'Schools under driftwood and floating weed, chasing flying fish. Hooked, it leaps again and again, flashing gold and blue — and its colours shift before your eyes once landed.'],
+    ono: ['Wahoo', 'Ono', 'Its Hawaiian name means “delicious”. One of the fastest fish in the sea: the reel screams and line pours off the instant it strikes. Its sharp teeth can cut a lure clean off.'],
+    ahi: ['Yellowfin Tuna', 'ʻAhi', 'A tuna with long yellow fins. Hooked, it dives deep and stays down. A test of patience.'],
+    kajiki: ['Pacific Blue Marlin', 'Aʻu', 'A spear-like bill and a back that glows blue — the king of the sea. A great fin appears behind the lure without warning, and once hooked it leaps from the sea again and again. Too big to lift, so it is measured at the side of the boat and released.'],
     boot: ['Beach Sandal', 'Slippah', 'Someone lost this. In Hawaiʻi they call them “slippahs”. A hermit crab may have been thinking of moving in…'],
   },
   bite: {
@@ -219,6 +263,10 @@ const EN_TEXT = {
     uhu: 'The bobber is drawn slowly, then pulled down deep',
     papio: 'One sudden strike that snatches the bobber away',
     nushi: 'The bobber is slowly, slowly dragged down into the depths…',
+    shiira: 'A golden body flashes behind the lure — bang!',
+    ono: 'Nothing to see, then suddenly the reel screams',
+    ahi: 'The water boils around the lure and it is dragged down hard',
+    kajiki: 'A huge fin behind the lure. It slashes at it with its spear-like bill',
   },
   quest: {
     shallow: 'Hint: flagtails and triggerfish stay in the shallows',
