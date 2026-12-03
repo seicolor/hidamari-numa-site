@@ -223,6 +223,24 @@ uniform vec4 uWaves[NW];
 uniform float uWaveK;
 uniform vec4 uWaveMix;
 uniform vec2 uFlow;
+uniform vec4 uWake;
+// 航跡の波の高さ（船の進みと一緒に動くので、船から見て止まって見える）。q: 船尾からの位置（うしろが -z）
+//  船尾のすぐうしろの盛りあがり（スクリューに押された水）、斜めにひろがる「ハの字」の波（ケルビン角 約19.5度・数本の波頭）、
+//  その内側に、進む向きと直角にならぶ横波（波長 2πv²/g ≒ 7.4m）
+float wakeH(vec2 q){
+  if(uWake.z < 0.5) return 0.0;
+  float d = -q.y;
+  if(d < -1.5) return 0.0;
+  float dd = max(d, 0.0), ax = abs(q.x);
+  float on = smoothstep(-1.5, 0.5, d);
+  float hump = 0.2 * exp(-dd / 4.5) * exp(-ax * ax / 1.6) * on;
+  float r = ax - 0.354 * dd;
+  float sg = 0.9 + 0.06 * dd;
+  float arm = 0.2 * exp(-dd / 55.0) * smoothstep(0.5, 5.0, dd) * exp(-r * r / (sg * sg)) * cos(r * 2.2 + 0.4);
+  float inside = smoothstep(0.354 * dd + 0.5, 0.354 * dd * 0.5, ax);
+  float trans = 0.07 * cos(6.2832 * dd / 7.4) * inside * exp(-dd / 40.0) * smoothstep(2.0, 9.0, dd);
+  return hump + arm + trans;
+}
 // 水深で波の高さをおさえる（長い波ほど、浅瀬で小さく。満ち潮やうねりの大きい日は、リーフをこえて入り江にも入る）
 float waveAtt(float lambda, float depth){
   float minA = lambda < ${WIND_SEA.toFixed(1)} ? 0.5 : min(0.05 * uWaveMix.z, 0.5);
@@ -269,7 +287,9 @@ void main(){
     vec3 d; vec2 gr; float J, cr;
     float dc = length(wp.xz - cameraPosition.xz);
     gerstner(wp.xz, uTime, depth, dc, d, gr, J, cr);
+    float wh = wakeH(wp.xz - uWake.xy);
     wp.xyz += d;
+    wp.y += wh;
   }
   vWorld = wp.xyz;
   vec4 mvPosition = viewMatrix * wp;
@@ -288,7 +308,6 @@ uniform vec4 uRipples[MAXR];
 uniform float uRough, uRain, uTime, uSunVis, uNight;
 uniform float uSea, uOutDepth, uTide, uSwell;
 uniform vec3 uShallow, uDeepCol;
-uniform vec4 uWake;
 ${WAVES}
 uniform vec3 uSunDir, uSunCol, uAmbient, uHorizon, uUnderColor, uMoonDir;
 #include <fog_pars_fragment>
@@ -378,6 +397,21 @@ void main(){
   }
   float edgeFx;
   g += rippleGrad(vWorld.xz, edgeFx);
+  // 航跡: 波の斜面（高さの差から）と、泡の帯の中の、かきまぜられた細かな水面
+  float wakeBand = 0.0;
+  if(uWake.z > 0.5 && uSea > 0.5){
+    vec2 q0 = vBase - uWake.xy;
+    if(-q0.y > -2.0){
+      float e = 0.12;
+      float h0 = wakeH(q0);
+      g += vec2(wakeH(q0 + vec2(e, 0.0)) - h0, wakeH(q0 + vec2(0.0, e)) - h0) / e;
+      float dd = max(-q0.y, 0.0), ax = abs(q0.x);
+      float w0 = 1.2 + dd * 0.06;
+      wakeBand = smoothstep(w0, w0 * 0.3, ax + (vnoise(p * 0.3) - 0.5) * w0 * 0.7) * smoothstep(-1.2, 0.3, -q0.y);
+      vec2 tu = vec2(vnoise(p * 2.6 + uTime * vec2(0.4, -0.3)), vnoise(p * 2.6 + vec2(5.2, 1.3) - uTime * 0.35)) - 0.5;
+      g += tu * 0.9 * wakeBand * exp(-dd / 28.0);
+    }
+  }
   if(uRain > 0.01) g += rainGrad(p);
 
   vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
@@ -432,26 +466,40 @@ void main(){
     float cap = smoothstep(0.8, 0.4, waveJ) * (0.45 + 0.55*vnoise(p*vec2(1.7, 2.3) + uTime*0.2));
     cap *= smoothstep(0.3, 0.9, vnoise(p*0.13 + vec2(uTime*0.03, -uTime*0.02)) + 0.05 + 0.6*uWaveMix.w);
     foam += cap * 0.95;
-    // 航跡: 船尾のうしろ（-z）に、スクリューの泡の帯と、斜めにひろがる波（約19度）
+    // 航跡の泡: 船尾のすぐうしろは、かきまぜられて真っ白。うしろへ流れるほど、泡はちぎれて、
+    //  レースのような筋とまだらになり、やがて消える（泡は水といっしょに流れる＝p で描く）。
+    //  ハの字の波の、船に近い波頭だけが白くくだける。泡の下は、空気をふくんで明るい青緑
     if(uWake.z > 0.5){
-      vec2 q = vWorld.xz - uWake.xy;
+      vec2 q = vBase - uWake.xy;
       float d = -q.y;
-      if(d > -0.6){
+      if(d > -1.5){
         float dd = max(d, 0.0), ax = abs(q.x);
-        float w0 = 0.8 + dd*0.05;
-        float core = smoothstep(w0, w0*0.25, ax) * exp(-dd/75.0) * smoothstep(-0.6, 0.5, d);
-        float churn = 0.4 + 0.8*vnoise(p*vec2(1.7, 0.8) + uTime*0.7);
-        float arm = exp(-pow((ax - 0.35*dd)/(0.35 + 0.05*dd), 2.0)) * exp(-dd/85.0) * smoothstep(1.0, 6.0, dd);
-        float armN = 0.35 + 0.8*vnoise(p*vec2(2.3, 1.2) + uTime*0.3);
-        float wk = core*churn*(1.0 - 0.45*smoothstep(0.0, 25.0, dd)) + arm*armN*0.4;
-        foam += clamp(wk, 0.0, 1.0) * uWake.w;
-        bodyCol = mix(bodyCol, uShallow*light*1.6, core*0.3*exp(-dd/22.0));
+        // 泡の「量」（ひくい周波数）: 撹拌（船尾のすぐうしろ）・泡の帯（うしろへちぎれていく）・ハの字の波頭
+        vec2 sp = p * vec2(1.0, 0.3);
+        float n1 = 0.55 * vnoise(sp * 0.9) + 0.45 * vnoise(sp * 2.3 + 3.7);
+        float churn = exp(-dd / 7.0) * smoothstep(-1.2, 0.4, d) * smoothstep(1.4 + dd * 0.1, 0.0, ax);
+        float band = wakeBand * exp(-dd / 75.0) * mix(0.35, 1.0, n1) * (1.0 - 0.45 * smoothstep(10.0, 60.0, dd));
+        float r = ax - 0.354 * dd;
+        float armC = exp(-r * r / (0.25 + 0.004 * dd * dd)) * smoothstep(2.0, 6.0, dd) * exp(-dd / 20.0) * 0.75;
+        float C = clamp(max(max(churn * 1.1, band), armC), 0.0, 1.0);
+        // 泡の「きめ」（たかい周波数）: こまかな泡のあつまりと、すき間。遠くでは、ちらつかないよう平均に
+        float det = 0.5 * vnoise(p * vec2(4.6, 2.0) + uTime * vec2(0.2, 0.05))
+                  + 0.3 * vnoise(p * vec2(10.5, 5.0) - uTime * 0.25 + 3.1)
+                  + 0.2 * vnoise(p * 23.0 + uTime * 0.6 + 7.7);
+        float far = smoothstep(12.0, 55.0, distCam);
+        float mask = smoothstep(1.0 - C, 1.0 - C + 0.09, det);
+        mask = mix(mask, C * 0.8, far);
+        foam = max(foam, mask * min(1.0, C * 1.5) * uWake.w);
+        float aer = wakeBand * exp(-dd / 85.0) * (0.5 + 0.5 * n1) + churn * 0.5;
+        bodyCol = mix(bodyCol, vec3(0.04, 0.3, 0.38) * light * 1.7, clamp(aer, 0.0, 1.0) * 0.4);
       }
     }
     // 波頭のすけた光（太陽の側から見ると、波の山が明るい青緑に光る）
     bodyCol += vec3(0.0, 0.16, 0.14) * uSunCol * clamp(waveH*2.5 + 0.2, 0.0, 1.0) * (0.25 + sunSide) * 0.35;
     foam = clamp(foam, 0.0, 1.0);
     vec3 foamCol = vec3(0.95,0.98,1.0) * (uAmbient*0.7 + uSunCol*0.35);
+    // 夕方・夜明けは、泡も空の色をうけて明るく染まる（水面の映り込みより暗く沈まないように）
+    foamCol = max(foamCol, uHorizon * 0.7);
     float F2 = F * 0.42;
     refl *= vec3(0.8, 0.93, 1.0);
     alpha = F2 + (1.0 - F2) * bodyA;

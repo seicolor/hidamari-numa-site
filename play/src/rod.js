@@ -28,10 +28,25 @@ export const ROD_TYPES = {
   },
 };
 
+// トローリング竿（沖釣り）: 太く短い竿。ローラーガイドと、竿の上にのる両軸リール（レバードラグ）
+ROD_TYPES.troll = {
+  ...ROD_TYPES.reel, id: 'troll', name: L('トローリング竿', 'Trolling rod'),
+  N: 9, length: 2.15, grip: 2, r0: 0.024, r1: 0.0075, weightExp: 2.0, tex: 'trollblank', conv: true,
+};
+
 function makeRodTexture(kind) {
   const rnd = mulberry32(kind.length * 7 + 3);
   return canvasTexture(64, 256, (g, w, h) => {
-    if (kind === 'graphite') {
+    if (kind === 'trollblank') {
+      // 紺のブランクに、金と白の糸巻き（スレッドラッピング）
+      const gr = g.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0, '#060a16'); gr.addColorStop(0.35, '#1c2e5a'); gr.addColorStop(0.55, '#0e1834'); gr.addColorStop(1, '#04060e');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 20; i++) { g.fillStyle = `rgba(160,180,230,${rnd() * 0.05})`; g.fillRect(rnd() * w, 0, 1, h); }
+      g.fillStyle = '#d8b450'; g.fillRect(0, 0, w, 5); g.fillRect(0, h - 18, w, 4);
+      g.fillStyle = '#f2f0e8'; g.fillRect(0, 6, w, 2); g.fillRect(0, h - 12, w, 6);
+      g.fillStyle = '#d8b450'; g.fillRect(0, h - 5, w, 3);
+    } else if (kind === 'graphite') {
       const gr = g.createLinearGradient(0, 0, w, 0);
       gr.addColorStop(0, '#080a0e'); gr.addColorStop(0.35, '#2a3646'); gr.addColorStop(0.55, '#141a22'); gr.addColorStop(1, '#06080b');
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -92,7 +107,7 @@ export class Rod {
       return m;
     };
     const bodyMat = mk(cfg.tex, cfg.tex === 'graphite' ? 0.22 : 0.3, cfg.tex === 'graphite' ? 0.2 : 0);
-    const gripMat = mk(cfg.tex === 'graphite' ? 'eva' : 'cork', 0.85);
+    const gripMat = mk(cfg.tex === 'graphite' || cfg.tex === 'trollblank' ? 'eva' : 'cork', 0.85);
     const tipMat = typeIdIsHera(typeId) ? mk('tip', 0.4) : bodyMat;
     this.segLen = [];
     const N = this.N;
@@ -120,7 +135,28 @@ export class Rod {
 
     // ガイド（リール竿は下向きのリング）
     this.guides = [];
-    if (cfg.guides) {
+    if (cfg.guides && cfg.conv) {
+      // ローラーガイド: 竿の上に立つ金具と、糸が通る小さなローラー
+      const metal = new THREE.MeshStandardMaterial({ color: 0xd0d4d8, roughness: 0.22, metalness: 0.95 });
+      const goldM = new THREE.MeshStandardMaterial({ color: 0xd2aa50, roughness: 0.25, metalness: 0.9 });
+      applyEnv(metal, 1.1); applyEnv(goldM, 1.1);
+      for (const i of [2, 3, 4, 5, 6, 7, 8]) {
+        if (i >= N) continue;
+        const k = 1 - (i - 2) * 0.09;
+        const holder = new THREE.Group();
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.012 * k, 0.05 * k, 0.006), goldM);
+        const legA = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, 0.03 * k), metal);
+        legA.position.set(0.008 * k, 0, 0.016 * k);
+        const legB = legA.clone(); legB.position.x = -0.008 * k;
+        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.0065 * k, 0.0065 * k, 0.012 * k, 10), metal);
+        roller.rotation.z = Math.PI / 2;
+        roller.position.set(0, 0, 0.032 * k);
+        holder.add(foot, legA, legB, roller);
+        holder.position.set(0, this.segLen[i] * 0.5, lerp(cfg.r0, cfg.r1, Math.pow((i + 0.5) / N, 0.8)));
+        this.segs[i].add(holder);
+        this.guides.push(holder);
+      }
+    } else if (cfg.guides) {
       const ringMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, roughness: 0.25, metalness: 0.9 });
       applyEnv(ringMat, 1.0);
       const idxs = [3, 5, 6, 8, 9, 10];
@@ -138,9 +174,47 @@ export class Rod {
       }
     }
 
-    // リール（スピニング）
+    // リール（スピニング）。トローリング竿は、竿の上にのる両軸リール
     this.reel = null;
-    if (cfg.reel) {
+    if (cfg.reel && cfg.conv) {
+      const R = new THREE.Group();
+      const gold = new THREE.MeshStandardMaterial({ color: 0xd4a84c, roughness: 0.26, metalness: 0.92 });
+      const silver = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.25, metalness: 0.92 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.45, metalness: 0.3 });
+      const lineM = new THREE.MeshStandardMaterial({ color: 0x3aa0d8, roughness: 0.6 });
+      [gold, silver, dark].forEach((m) => applyEnv(m, 1.15));
+      const drum = (r, w, mat, x) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 24), mat); m.rotation.z = Math.PI / 2; m.position.x = x; return m; };
+      const cy = 0, cz = 0.075;
+      const body = new THREE.Group();
+      body.add(drum(0.058, 0.016, gold, 0.046), drum(0.058, 0.016, gold, -0.046));          // 左右の側板
+      body.add(drum(0.05, 0.078, lineM, 0));                                                  // 巻いた糸（青いライン）
+      body.add(drum(0.06, 0.006, silver, 0.056), drum(0.06, 0.006, silver, -0.056));
+      for (const [y, z] of [[0.045, 0.03], [-0.045, 0.03], [0.04, -0.035], [-0.04, -0.035]]) {  // 側板をつなぐ柱
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 6), silver);
+        bar.rotation.z = Math.PI / 2; bar.position.set(0, y, z); body.add(bar);
+      }
+      body.position.set(0, cy, cz);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.02), silver);   // リールシート
+      seat.position.set(0, 0, 0.03);
+      // レバードラグ（左上の黒いレバー）
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.05), dark);
+      lever.position.set(-0.06, 0.03, cz + 0.035); lever.rotation.x = -0.6;
+      // ハンドル（右がわ）: x軸のまわりに回る
+      this.handle = new THREE.Group();
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.085), silver);
+      arm.position.set(0, 0, 0.02);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.034, 12), dark);
+      knob.rotation.z = Math.PI / 2; knob.position.set(0.02, 0, 0.06);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.014, 12), gold);
+      cap.rotation.z = Math.PI / 2; cap.position.set(-0.002, 0, 0);
+      this.handle.add(arm, knob, cap);
+      this.handle.position.set(0.07, cy, cz);
+      R.add(body, seat, lever, this.handle);
+      R.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      this.group.add(R);
+      this.reel = R;
+      this.reelAngle = 0;
+    } else if (cfg.reel) {
       const R = new THREE.Group();
       const silver = new THREE.MeshStandardMaterial({ color: 0xbfc6cf, roughness: 0.28, metalness: 0.9 });
       const dark = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.45, metalness: 0.4 });

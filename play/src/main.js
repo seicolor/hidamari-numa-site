@@ -177,7 +177,7 @@ async function main() {
     ui.setThumbs(thumbs);
   });
 
-  const rods = { reel: new Rod(scene, 'reel'), hera: new Rod(scene, 'hera') };
+  const rods = { reel: new Rod(scene, OFFSHORE ? 'troll' : 'reel'), hera: new Rod(scene, 'hera') };   // 沖では、太いトローリング竿
   const rod = rods.reel;
   const line = new FishingLine(scene);
   const bobber = new Bobber(scene);

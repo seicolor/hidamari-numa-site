@@ -25,7 +25,7 @@ const TROLL = {
   maxDist: 120, distCap: 120, landDist: 4.4, reelSpeedK: 1.8, bobber: 'lure', splash: 0.55,
   fightHint: L('巻いている… 魚が走ったら、はなして', 'Reeling… let go when it runs'),
   reelHint: L('巻こう！（長押し）　走ったら、はなす', 'Reel in! (hold) · let go when it runs'),
-  pose: { ...ROD_TYPES.reel.pose, bendFloat: 0.34 },
+  pose: { ...ROD_TYPES.reel.pose, bendFloat: 0.3, bendFightGain: 1.1 },
 };
 const easeInOut = (t) => t * t * (3 - 2 * t);
 
@@ -328,7 +328,7 @@ export class Game {
 
   applyRod() {
     if (OFFSHORE) this.rodType = 'reel';
-    this.cfg = OFFSHORE ? { ...ROD_TYPES.reel, ...TROLL } : ROD_TYPES[this.rodType];
+    this.cfg = OFFSHORE ? { ...ROD_TYPES.troll, ...TROLL } : ROD_TYPES[this.rodType];
     this.rod = this.rods[this.rodType];
     for (const [id, r] of Object.entries(this.rods)) r.setVisible(id === this.rodType);
     this.bobber.setStyle(this.cfg.bobber);
